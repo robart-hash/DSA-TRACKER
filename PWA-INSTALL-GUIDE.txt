@@ -1,0 +1,25 @@
+DSA QUEST — INSTALL ON PC + PHONE
+
+This is an installable Progressive Web App (PWA). It is not a standalone .exe/.apk installer.
+
+FIRST: deploy the Next.js project to an HTTPS host (for example Vercel). Set these environment variables in the host:
+NEXT_PUBLIC_SUPABASE_URL
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+
+Then update Supabase Authentication > URL Configuration:
+- Site URL: https://YOUR-DOMAIN
+- Redirect URL: https://YOUR-DOMAIN/auth/callback
+
+WINDOWS PC (Chrome / Edge):
+Open the HTTPS site, click the install icon in the address bar, or use the browser menu > Install DSA QUEST.
+
+ANDROID (Chrome):
+Open the same HTTPS site > menu > Install app / Add to Home screen.
+
+IPHONE (Safari):
+Open the same HTTPS site > Share > Add to Home Screen.
+
+Use the same Google, X or phone account on your devices to open the same player profile. Account-based saving needs internet. Guest-mode progress stays in that browser/device.
+
+LOGIN OPTIONS
+The in-app sign-in popup offers Google, X, phone verification and guest mode. Google and X require their OAuth providers to be enabled in Supabase. Phone verification requires an enabled phone provider and a configured SMS provider.

@@ -13,7 +13,7 @@ A Roblox-inspired C++ DSA roadmap and progress tracker built with Next.js, React
 - Editable start date and weekly study target.
 - Estimated finish date calculated from the remaining estimated hours and weekly target.
 - Guest mode saves to the current browser using localStorage.
-- Supabase Auth and per-user cloud persistence for progress, sessions, display name and settings.
+- Google, X and phone sign-in, with private account storage for progress, sessions and settings.
 - Player profile settings with a saved display name.
 - Four visual worlds: Classic Light, Night Mode, Dua Lipa / After Hours and Prison Break / Fox River.
 - Dua Radio page with local audio-file playback (audio stays on the current device).
@@ -24,7 +24,23 @@ A Roblox-inspired C++ DSA roadmap and progress tracker built with Next.js, React
 
 - Node.js 22 or newer recommended (the current Supabase JS SDK has dropped Node 20 support).
 - npm.
-- A Supabase project for cross-device cloud sync. Guest mode works without Supabase credentials.
+- A Supabase project for account sign-in and cross-device account storage. Guest mode works without Supabase credentials.
+
+
+## Install DSA QUEST as an app (Windows, Android and iPhone)
+
+This project is now a Progressive Web App (PWA). It can be installed from a supported browser and opens in its own app window. It is one shared web app, not a separately compiled `.exe` or `.apk`.
+
+**Important:** install it from a deployed HTTPS address (for example, a Vercel deployment). `localhost` is only reachable on the computer running the development server, so it will not make the app available to your phone when you are away.
+
+1. Deploy this Next.js project to a hosting provider such as Vercel. Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in that project's environment variables.
+2. In Supabase → Authentication → URL Configuration, set the production website URL as the Site URL and add `https://YOUR-DOMAIN/auth/callback` to Redirect URLs.
+3. Open the deployed HTTPS URL on your PC in Chrome or Edge. Use the install icon in the address bar, or the browser menu → **Install DSA QUEST** / **Apps → Install this site as an app**.
+4. On Android, open the same URL in Chrome → browser menu → **Install app** or **Add to Home screen**.
+5. On iPhone, open the URL in Safari → Share → **Add to Home Screen**.
+6. Sign in with the same DSA QUEST account on each device to open the same roadmap progress, sessions and player settings.
+
+The service worker caches the app shell and static assets for repeat launches and provides an offline fallback. Account sign-in and account-based saving require an internet connection. Guest-mode progress stays in that browser/device.
 
 ## 1. Install
 
@@ -39,9 +55,9 @@ Open the Local URL printed in the terminal (commonly http://localhost:3000; use 
 
 Without Supabase environment variables, the app starts in **Local Save** mode. Progress is stored in this browser only.
 
-## 2. Create and configure Supabase
+## 2. One-time project-owner setup
 
-**Important:** the app cannot connect automatically without your own Supabase Project URL and publishable/anon key. The app now includes a connection test and readable diagnostics, but these two values and the SQL setup must come from your Supabase project.
+This section is only for the person deploying/maintaining DSA QUEST. Regular players do not need to open SQL Editor, configure environment variables or run database commands; they simply use the sign-in popup. The app uses Supabase for account authentication and private progress storage.
 
 1. Create a project at https://supabase.com/dashboard.
 2. Open **SQL Editor** in that project.
@@ -58,7 +74,7 @@ You can also use the legacy anon key name instead: `NEXT_PUBLIC_SUPABASE_ANON_KE
 
 6. If you created the project using an earlier DSA QUEST ZIP, rerun the complete updated `supabase/schema.sql`. It safely adds the `display_name` and `theme` columns required by Player Settings.
 7. In Supabase **Authentication → URL Configuration**, set the Site URL to your local app address (for example `http://localhost:3001`) and add that same address plus `/auth/callback` to the Redirect URLs. If Next.js starts on port 3001, use port 3001 in both places.
-8. Leave email/password authentication enabled. If email confirmation is enabled, confirm the message sent after account creation; it returns to `/auth/callback`.
+8. In **Authentication → Sign In / Providers**, enable Google and X and enter their OAuth credentials. For phone login, enable the Phone provider and configure an SMS provider. The app uses the `/auth/callback` route for Google and X sign-in.
 9. Restart the Next.js server after changing `.env.local`:
 
 ```powershell
@@ -66,7 +82,7 @@ You can also use the legacy anon key name instead: `NEXT_PUBLIC_SUPABASE_ANON_KE
 npm run dev
 ```
 
-10. Open **Player Settings → Test Supabase Connection**, then click **Connect / Sign In** and create an account or sign in. The app will load any existing cloud progress. If the new account has no records yet, the current browser's local progress is copied to that account.
+10. Open DSA QUEST and choose **Sign In**. The app opens the account's saved progress. If the account is new, this browser's existing local progress is copied into the new account.
 
 ## 3. Verify the database setup
 

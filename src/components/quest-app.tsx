@@ -5,14 +5,14 @@ import type { ChangeEvent, FormEvent, ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   Activity, ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown,
-  ChevronLeft, ChevronRight, Circle, Cloud, Disc3, Fingerprint, Flame,
+  ChevronLeft, ChevronRight, Circle, Disc3, Fingerprint, Flame,
   Gamepad2, GraduationCap, Layers3, ListChecks, LockKeyhole, LogIn, LogOut,
   Music2, Palette, Plus, Search, Settings2, ShieldCheck, Sparkles, Star,
   Target, Timer,
-  Trophy, Upload, UserRound, Volume2, X, Zap
+  Trophy, Upload, UserRound, Smartphone, Volume2, X, Zap
 } from 'lucide-react';
 import { ROADMAP, ROADMAP_GROUPS, TOTAL_ESTIMATED_HOURS, type RoadmapGroup, type RoadmapStage } from '@/lib/roadmap';
-import { createSupabaseBrowserClient, getSupabaseBrowserConfig } from '@/lib/supabase/client';
+import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 
 type StageStatus = 'not_started' | 'in_progress' | 'completed';
 type ThemeChoice = 'light' | 'dark' | 'dua-lipa' | 'prison-break';
@@ -63,13 +63,15 @@ function themeName(theme: ThemeChoice) {
   return ({ light: 'CLASSIC LIGHT', dark: 'NIGHT MODE', 'dua-lipa': 'DUA LIPA · RADICAL OPTIMISM', 'prison-break': 'PRISON BREAK · FOX RIVER' } as const)[theme];
 }
 
-function explainSupabaseError(message: string) {
-  const lower = message.toLowerCase();
-  if (lower.includes('invalid api key') || lower.includes('api key')) return 'The project URL is reachable, but the API key was rejected. Copy the publishable key (sb_publishable_…) or legacy anon key from this same Supabase project. Do not use a secret/service_role key.';
-  if (lower.includes('does not exist') || lower.includes('could not find the table') || lower.includes('schema cache')) return 'The database tables are missing or the schema cache is stale. Run the complete updated supabase/schema.sql in this project’s SQL Editor, then retry.';
-  if (lower.includes('permission denied') || lower.includes('row-level security') || lower.includes('rls')) return 'Supabase was reached, but database permissions blocked this request. Run the updated schema.sql and make sure you are signed in to the same project.';
-  if (lower.includes('failed to fetch') || lower.includes('network') || lower.includes('timeout')) return 'The browser could not reach Supabase. Check your internet connection and confirm the project URL is copied exactly.';
-  return message;
+function friendlySignInError(error: unknown) {
+  const message = error instanceof Error ? error.message.toLowerCase() : '';
+  if (message.includes('provider') || message.includes('unsupported')) {
+    return 'That sign-in option is not available yet. Try another way to enter.';
+  }
+  if (message.includes('phone') || message.includes('sms') || message.includes('otp')) {
+    return 'We could not send or verify that code. Check the number and try again.';
+  }
+  return 'We could not complete sign-in. Please try again.';
 }
 
 function calcStreak(sessions: StudySession[]) {
@@ -119,16 +121,15 @@ export default function QuestApp() {
   const [ready, setReady] = useState(false);
   const [supabase, setSupabase] = useState<ReturnType<typeof createSupabaseBrowserClient>>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [cloudStatus, setCloudStatus] = useState<'local' | 'not-configured' | 'signed-out' | 'syncing' | 'synced' | 'error'>('not-configured');
   const [notice, setNotice] = useState('');
   const [showAuth, setShowAuth] = useState(false);
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signup');
-  const [authEmail, setAuthEmail] = useState('');
-  const [authPassword, setAuthPassword] = useState('');
+  const [authScreen, setAuthScreen] = useState<'choices' | 'phone'>('choices');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [phoneCode, setPhoneCode] = useState('');
+  const [phoneStep, setPhoneStep] = useState<'number' | 'code'>('number');
   const [authBusy, setAuthBusy] = useState(false);
   const [authMessage, setAuthMessage] = useState('');
   const [profileDraft, setProfileDraft] = useState('PLAYER ONE');
-  const [connectionCheck, setConnectionCheck] = useState<{ state: 'idle' | 'checking' | 'ok' | 'error'; message: string }>({ state: 'idle', message: '' });
   const [musicTracks, setMusicTracks] = useState<LocalMusicTrack[]>([]);
   const [activeTrackId, setActiveTrackId] = useState('');
   const [musicError, setMusicError] = useState('');
@@ -180,22 +181,16 @@ export default function QuestApp() {
   }, []);
 
   useEffect(() => {
-    if (!supabase) {
-      setCloudStatus('not-configured');
-      return;
-    }
-    setCloudStatus('signed-out');
-    void supabase.auth.getSession().then(({ data, error }) => {
-      if (error) { setCloudStatus('error'); setNotice(`SUPABASE AUTH CHECK FAILED: ${explainSupabaseError(error.message)}`); return; }
+    if (!supabase) return;
+    void supabase.auth.getSession().then(({ data }) => {
       setUser(data.session?.user ?? null);
-    }).catch((error: unknown) => {
-      setCloudStatus('error');
-      setNotice(`SUPABASE AUTH CHECK FAILED: ${error instanceof Error ? explainSupabaseError(error.message) : 'Unable to read the current session.'}`);
+    }).catch(() => {
+      // Guest mode remains available even if account lookup is temporarily unavailable.
     });
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
-      if (!session) setCloudStatus('signed-out');
       setShowAuth(false);
+      setAuthScreen('choices');
     });
     return () => authListener.subscription.unsubscribe();
   }, [supabase]);
@@ -203,8 +198,7 @@ export default function QuestApp() {
   useEffect(() => {
     if (!supabase || !user || !ready) return;
     let cancelled = false;
-    const sync = async () => {
-      setCloudStatus('syncing');
+    const loadAccountData = async () => {
       const [progressResult, sessionsResult, settingsResult] = await Promise.all([
         supabase.from('roadmap_progress').select('topic_id,status,completed_items,updated_at').eq('user_id', user.id),
         supabase.from('study_sessions').select('id,topic_id,session_date,duration_minutes,note,created_at').eq('user_id', user.id).order('session_date', { ascending: true }),
@@ -213,8 +207,7 @@ export default function QuestApp() {
       if (cancelled) return;
       const error = progressResult.error || sessionsResult.error || settingsResult.error;
       if (error) {
-        setCloudStatus('error');
-        setNotice(`CLOUD SETUP NEEDED: ${explainSupabaseError(error.message)}`);
+        setNotice('Your account could not be loaded just now. Your saved progress on this device is still available.');
         return;
       }
 
@@ -226,7 +219,7 @@ export default function QuestApp() {
         const rows = Object.entries(progress).map(([topic_id, row]) => ({ user_id: user.id, topic_id, status: row.status, completed_items: row.completed_items, updated_at: row.updated_at ?? new Date().toISOString() }));
         const upload = await supabase.from('roadmap_progress').upsert(rows, { onConflict: 'user_id,topic_id' });
         if (upload.error) {
-          setCloudStatus('error'); setNotice(`PROGRESS SYNC FAILED: ${explainSupabaseError(upload.error.message)}`); return;
+          setNotice('Your progress could not be saved to your account. Your device copy is still available.'); return;
         }
       } else {
         const mapped: ProgressMap = {};
@@ -238,7 +231,7 @@ export default function QuestApp() {
         const rows = sessions.map((row) => ({ id: row.id, user_id: user.id, topic_id: row.topic_id, session_date: row.session_date, duration_minutes: row.duration_minutes, note: row.note }));
         const upload = await supabase.from('study_sessions').upsert(rows, { onConflict: 'id' });
         if (upload.error) {
-          setCloudStatus('error'); setNotice(`SESSION SYNC FAILED: ${explainSupabaseError(upload.error.message)}`); return;
+          setNotice('Your study log could not be saved to your account. Your device copy is still available.'); return;
         }
       } else {
         setSessions(remoteSessions.map((row) => ({ id: row.id, topic_id: row.topic_id, session_date: row.session_date, duration_minutes: row.duration_minutes, note: row.note ?? '', created_at: row.created_at })));
@@ -249,15 +242,13 @@ export default function QuestApp() {
       } else {
         const upload = await supabase.from('roadmap_settings').upsert({ user_id: user.id, start_date: settings.start_date || localISODate(), weekly_target_hours: settings.weekly_target_hours, display_name: settings.display_name || String(user.user_metadata?.display_name || user.email?.split('@')[0] || 'PLAYER ONE'), theme: settings.theme || 'light' }, { onConflict: 'user_id' });
         if (upload.error) {
-          setCloudStatus('error'); setNotice(`SETTINGS SYNC FAILED: ${explainSupabaseError(upload.error.message)}`); return;
+          setNotice('Your profile settings could not be saved to your account. Your device copy is still available.'); return;
         }
       }
-      setCloudStatus('synced');
-      setNotice('CLOUD SAVE CONNECTED — YOUR QUEST IS SYNCED.');
     };
-    void sync();
+    void loadAccountData();
     return () => { cancelled = true; };
-    // Sync once when a signed-in user becomes available. The initial local snapshot is intentionally captured here for first-time migration.
+    // Load account data once when a signed-in user becomes available. The initial local snapshot is intentionally captured here for first-time migration.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supabase, user?.id, ready]);
 
@@ -265,12 +256,8 @@ export default function QuestApp() {
     const record: ProgressRecord = { status, completed_items: completedItems, updated_at: new Date().toISOString() };
     setProgress((current) => ({ ...current, [stage.id]: record }));
     if (supabase && user) {
-      setCloudStatus('syncing');
       const { error } = await supabase.from('roadmap_progress').upsert({ user_id: user.id, topic_id: stage.id, status, completed_items: completedItems, updated_at: record.updated_at }, { onConflict: 'user_id,topic_id' });
-      if (error) { setCloudStatus('error'); setNotice(`SAVE FAILED: ${explainSupabaseError(error.message)}`); }
-      else setCloudStatus('synced');
-    } else if (!supabase) {
-      setCloudStatus('local');
+      if (error) setNotice('That change could not be saved to your account. Your device copy is still available.');
     }
   }, [supabase, user]);
 
@@ -294,10 +281,8 @@ export default function QuestApp() {
     const next = { ...settings, ...patch };
     setSettings(next);
     if (supabase && user) {
-      setCloudStatus('syncing');
       const { error } = await supabase.from('roadmap_settings').upsert({ user_id: user.id, start_date: next.start_date, weekly_target_hours: next.weekly_target_hours, display_name: next.display_name, theme: next.theme }, { onConflict: 'user_id' });
-      if (error) { setCloudStatus('error'); setNotice(`SETTINGS SAVE FAILED: ${explainSupabaseError(error.message)}`); return false; }
-      setCloudStatus('synced');
+      if (error) { setNotice('Those settings could not be saved to your account. Your device copy is still available.'); return false; }
     }
     return true;
   };
@@ -316,12 +301,8 @@ export default function QuestApp() {
     setSelectedDate(sessionDate);
     setNotice(`+${minutes} MINUTES ADDED TO YOUR QUEST LOG.`);
     if (supabase && user) {
-      setCloudStatus('syncing');
       const { error } = await supabase.from('study_sessions').insert({ ...newSession, user_id: user.id });
-      if (error) { setCloudStatus('error'); setNotice(`SESSION SAVE FAILED: ${error.message}`); }
-      else setCloudStatus('synced');
-    } else if (!supabase) {
-      setCloudStatus('local');
+      if (error) setNotice('That study session could not be saved to your account. Your device copy is still available.');
     }
   };
 
@@ -329,89 +310,86 @@ export default function QuestApp() {
     setSessions((current) => current.filter((item) => item.id !== session.id));
     if (supabase && user) {
       const { error } = await supabase.from('study_sessions').delete().eq('id', session.id).eq('user_id', user.id);
-      if (error) { setCloudStatus('error'); setNotice(`DELETE FAILED: ${error.message}`); }
-    }
-  };
-
-  const handleAuth = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!supabase) return;
-    setAuthBusy(true); setAuthMessage('');
-    try {
-      if (authMode === 'signup') {
-        const { data, error } = await supabase.auth.signUp({ email: authEmail.trim(), password: authPassword, options: { emailRedirectTo: `${window.location.origin}/auth/callback` } });
-        if (error) throw error;
-        if (!data.session) setAuthMessage('CHECK YOUR EMAIL TO CONFIRM THE ACCOUNT, THEN COME BACK HERE.');
-        else setAuthMessage('ACCOUNT CREATED. SYNCING YOUR QUEST…');
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({ email: authEmail.trim(), password: authPassword });
-        if (error) throw error;
-        setAuthMessage('WELCOME BACK. LOADING YOUR SAVED QUEST…');
-      }
-    } catch (error) {
-      setAuthMessage(error instanceof Error ? explainSupabaseError(error.message) : 'Authentication failed. Check the project URL, key and email/password settings.');
-    } finally {
-      setAuthBusy(false);
+      if (error) setNotice('That study session could not be removed from your account.');
     }
   };
 
   const openAuth = () => {
     setAuthMessage('');
-    if (!supabase) {
-      const check = getSupabaseBrowserConfig();
-      if (!check.ok) setConnectionCheck({ state: 'error', message: `${check.reason}. ${check.detail}` });
-    }
+    setAuthScreen('choices');
+    setPhoneStep('number');
+    setPhoneCode('');
     setShowAuth(true);
   };
 
-  const refreshSupabaseClient = () => {
-    const client = createSupabaseBrowserClient();
-    setSupabase(client);
-    if (!client) {
-      setConnectionCheck({ state: 'error', message: 'The app still cannot read valid environment values. Save .env.local in the project root and fully restart `npm run dev`.' });
-      setCloudStatus('not-configured');
-    } else {
-      setConnectionCheck({ state: 'idle', message: 'Keys detected. Run the connection test below.' });
-      setCloudStatus(user ? 'syncing' : 'signed-out');
+  const signInWithProvider = async (provider: 'google' | 'x') => {
+    if (!supabase) {
+      setAuthMessage('Online sign-in is unavailable right now. You can still continue as a guest.');
+      return;
+    }
+    setAuthBusy(true);
+    setAuthMessage('');
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: `${window.location.origin}/auth/callback` },
+      });
+      if (error) throw error;
+    } catch (error) {
+      setAuthMessage(friendlySignInError(error));
+      setAuthBusy(false);
     }
   };
 
-  const testSupabaseConnection = async () => {
-    const check = getSupabaseBrowserConfig();
-    if (!check.ok) {
-      setConnectionCheck({ state: 'error', message: `${check.reason}. ${check.detail}` });
-      setCloudStatus('not-configured');
+  const sendPhoneCode = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase) {
+      setAuthMessage('Phone sign-in is unavailable right now. You can still continue as a guest.');
       return;
     }
-    setConnectionCheck({ state: 'checking', message: 'Checking your Supabase project…' });
-    try {
-      const response = await fetch(`${check.config.url}/auth/v1/health`, {
-        method: 'GET',
-        headers: { apikey: check.config.key },
-        cache: 'no-store',
-      });
-      if (!response.ok) {
-        if (response.status === 401 || response.status === 403) throw new Error('Supabase rejected the API key. Copy the publishable key or legacy anon key from the same project.');
-        throw new Error(`Supabase health check returned HTTP ${response.status}. Confirm the project URL and check whether the project is paused.`);
-      }
-      const activeClient = supabase ?? createSupabaseBrowserClient();
-      if (user && activeClient) {
-        const tableChecks = await Promise.all([
-          activeClient.from('roadmap_progress').select('topic_id').limit(1),
-          activeClient.from('study_sessions').select('id').limit(1),
-          activeClient.from('roadmap_settings').select('display_name,theme').limit(1),
-        ]);
-        const tableError = tableChecks.find((result) => result.error)?.error;
-        if (tableError) throw new Error(explainSupabaseError(tableError.message));
-      }
-      setSupabase(activeClient);
-      setCloudStatus(user ? 'synced' : 'signed-out');
-      setConnectionCheck({ state: 'ok', message: user ? 'Connected. Auth and the roadmap table are responding.' : 'Project reachable and API key accepted. Sign in to test your private database tables and start cloud sync.' });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Connection test failed.';
-      setCloudStatus('error');
-      setConnectionCheck({ state: 'error', message: explainSupabaseError(message) });
+    const normalizedPhone = phoneNumber.trim().replace(/[\s()-]/g, '');
+    if (!/^\+[1-9]\d{7,14}$/.test(normalizedPhone)) {
+      setAuthMessage('Enter your number with the country code, for example +91 9876543210.');
+      return;
     }
+    setAuthBusy(true);
+    setAuthMessage('');
+    try {
+      const { error } = await supabase.auth.signInWithOtp({ phone: normalizedPhone });
+      if (error) throw error;
+      setPhoneNumber(normalizedPhone);
+      setPhoneStep('code');
+      setAuthMessage(`A sign-in code has been sent to ${normalizedPhone}.`);
+    } catch (error) {
+      setAuthMessage(friendlySignInError(error));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const verifyPhoneCode = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase) return;
+    setAuthBusy(true);
+    setAuthMessage('');
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        phone: phoneNumber,
+        token: phoneCode.trim(),
+        type: 'sms',
+      });
+      if (error) throw error;
+    } catch (error) {
+      setAuthMessage(friendlySignInError(error));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const continueAsGuest = () => {
+    setShowAuth(false);
+    setAuthScreen('choices');
+    setAuthMessage('');
   };
 
   const saveProfile = async () => {
@@ -423,10 +401,10 @@ export default function QuestApp() {
     const settingsSaved = await updateSettings({ display_name: displayName });
     if (supabase && user) {
       const { error } = await supabase.auth.updateUser({ data: { display_name: displayName } });
-      if (error) setNotice(`PROFILE UPDATE FAILED: ${explainSupabaseError(error.message)}`);
-      else if (settingsSaved) setNotice('PLAYER PROFILE UPDATED AND SYNCED.');
+      if (error) setNotice('Your profile could not be updated right now. Please try again.');
+      else if (settingsSaved) setNotice('PLAYER PROFILE UPDATED.');
     } else {
-      setNotice('PLAYER NAME SAVED ON THIS DEVICE. CONNECT SUPABASE TO SYNC IT ACROSS DEVICES.');
+      setNotice('PLAYER PROFILE SAVED.');
     }
   };
 
@@ -435,7 +413,7 @@ export default function QuestApp() {
     if (theme !== 'dua-lipa' && view === 'music') setView('overview');
     if (theme !== 'prison-break' && view === 'escape') setView('overview');
     if (settingsSaved) setNotice(`${themeName(theme)} ACTIVATED.`);
-    else setNotice(`${themeName(theme)} APPLIED LOCALLY. CLOUD SAVE NEEDS ATTENTION.`);
+    else setNotice(`${themeName(theme)} APPLIED.`);
   };
 
   const addMusicFiles = (event: ChangeEvent<HTMLInputElement>) => {
@@ -462,8 +440,8 @@ export default function QuestApp() {
   const signOut = async () => {
     if (!supabase) return;
     const { error } = await supabase.auth.signOut({ scope: 'local' });
-    if (error) setNotice(error.message);
-    else { setUser(null); setCloudStatus('signed-out'); setNotice('SIGNED OUT. THIS DEVICE KEEPS ITS LOCAL SNAPSHOT.'); }
+    if (error) setNotice('Could not sign out right now. Please try again.');
+    else { setUser(null); setNotice('YOU HAVE BEEN SIGNED OUT.'); }
   };
 
   useEffect(() => () => { musicUrlsRef.current.forEach((url) => URL.revokeObjectURL(url)); }, []);
@@ -568,10 +546,7 @@ export default function QuestApp() {
         </div>
 
         <div className="sidebar-bottom">
-          <div className="cloud-state"><span className={`cloud-dot ${cloudStatus}`} />
-            <div><b>{cloudStatus === 'synced' ? 'CLOUD SAVED' : cloudStatus === 'syncing' ? 'SYNCING…' : cloudStatus === 'error' ? 'SYNC ERROR' : supabase ? 'GUEST MODE' : 'LOCAL SAVE'}</b><small>{cloudStatus === 'error' ? 'OPEN SETTINGS TO DIAGNOSE' : supabase ? (user ? 'SUPABASE CONNECTED' : 'SIGN IN TO SYNC') : 'THIS BROWSER ONLY'}</small></div>
-          </div>
-          <button className="account-button" onClick={() => user ? void signOut() : openAuth()}>{user ? <LogOut size={16} /> : <LogIn size={16} />}{user ? 'SIGN OUT' : 'CONNECT ACCOUNT'}</button>
+          <button className="account-button" onClick={() => user ? void signOut() : openAuth()}>{user ? <LogOut size={16} /> : <LogIn size={16} />}{user ? 'SIGN OUT' : 'SIGN IN'}</button>
         </div>
       </aside>
 
@@ -581,7 +556,7 @@ export default function QuestApp() {
           <div className="topbar-right">
             <div className="top-stat"><Flame size={17} fill="#FF8B3D" color="#FF8B3D" /><strong>{stats.streak}</strong><span>DAY STREAK</span></div>
             <div className="top-stat xp-top"><Zap size={17} fill="#FFCB45" color="#FFCB45" /><strong>{stats.xp.toLocaleString('en-IN')}</strong><span>QUEST XP</span></div>
-            {user ? <button className="user-chip" onClick={() => void signOut()} title="Sign out"><span className="user-chip-dot" />{settings.display_name || user.email?.split('@')[0]}<LogOut size={14} /></button> : <button className="top-connect" onClick={openAuth}><Cloud size={15} /> SYNC PROGRESS</button>}
+            {user ? <button className="user-chip" onClick={() => void signOut()} title="Sign out"><span className="user-chip-dot" />{settings.display_name || user.email?.split('@')[0] || user.phone || 'PLAYER'}<LogOut size={14} /></button> : <button className="top-connect" onClick={openAuth}><LogIn size={15} /> SIGN IN</button>}
           </div>
         </header>
 
@@ -742,12 +717,12 @@ export default function QuestApp() {
 
         {view === 'settings' && (
           <div className="page-content settings-view">
-            <div className="page-title-row settings-title-row"><div><p className="eyebrow"><span className="eyebrow-square" /> CONTROL ROOM · PLAYER PROFILE</p><h1>MAKE IT<br /><em>YOUR WORLD.</em></h1><p className="page-subtitle">Set your player identity, choose a visual world and check whether cloud sync is really connected.</p></div><div className="settings-title-stamp"><Palette size={25} /><span>PERSONAL<br />SETTINGS</span></div></div>
+            <div className="page-title-row settings-title-row"><div><p className="eyebrow"><span className="eyebrow-square" /> CONTROL ROOM · PLAYER PROFILE</p><h1>MAKE IT<br /><em>YOUR WORLD.</em></h1><p className="page-subtitle">Set your player identity and choose a visual world.</p></div><div className="settings-title-stamp"><Palette size={25} /><span>PERSONAL<br />SETTINGS</span></div></div>
             <div className="settings-layout">
               <section className="panel settings-panel profile-settings-panel">
                 <div className="panel-heading"><div><p className="eyebrow">PLAYER IDENTITY</p><h2>YOUR PROFILE</h2></div><div className="settings-icon-badge"><UserRound size={21} /></div></div>
                 <label className="setting-label">DISPLAY NAME<input value={profileDraft} onChange={(event) => setProfileDraft(event.target.value)} maxLength={24} placeholder="Enter your player name" /></label>
-                <div className="profile-meta-row"><span>ACCOUNT</span><b>{user?.email ?? 'GUEST MODE · THIS DEVICE ONLY'}</b></div>
+                <div className="profile-meta-row"><span>ACCOUNT</span><b>{user?.email ?? user?.phone ?? 'GUEST PLAYER'}</b></div>
                 <div className="profile-meta-row"><span>PLAYER LEVEL</span><b>LVL {Math.max(1, Math.floor(stats.xp / 500) + 1)} · {stats.xp.toLocaleString('en-IN')} XP</b></div>
                 <button className="button-primary" onClick={() => void saveProfile()}><Check size={16} /> SAVE PLAYER PROFILE</button>
               </section>
@@ -764,17 +739,7 @@ export default function QuestApp() {
                 <div className="theme-coming-soon"><span>IN THE PIPELINE</span><b>PEAKY BLINDERS</b><i>STRANGER THINGS</i><small>Two more worlds are reserved for the next update.</small></div>
               </section>
 
-              <section className="panel supabase-settings-panel">
-                <div className="panel-heading"><div><p className="eyebrow">CLOUD SAVE · SUPABASE</p><h2>CONNECTION DIAGNOSTICS</h2></div><div className={`connection-icon ${connectionCheck.state}`}><Cloud size={21} /></div></div>
-                <div className="connection-status-row"><span className={`connection-status-dot ${cloudStatus}`} /><b>{!supabase ? 'CREDENTIALS NOT DETECTED' : user ? (cloudStatus === 'synced' ? 'ACCOUNT CONNECTED · SYNCED' : cloudStatus === 'error' ? 'CONNECTED · DATABASE ERROR' : 'ACCOUNT CONNECTED') : 'PROJECT CONFIGURED · GUEST SESSION'}</b></div>
-                <p className="settings-intro">This test checks the Supabase Auth endpoint. After signing in, it also checks the private roadmap table.</p>
-                <button className="button-secondary" onClick={() => void testSupabaseConnection()} disabled={connectionCheck.state === 'checking'}><Cloud size={16} /> {connectionCheck.state === 'checking' ? 'TESTING CONNECTION…' : 'TEST SUPABASE CONNECTION'}</button>
-                {connectionCheck.message && <div className={`connection-result ${connectionCheck.state}`} role="status">{connectionCheck.message}</div>}
-                <div className="connection-help"><b>SETUP CHECKLIST</b><ol><li>Create or open your project at Supabase.</li><li>Run the full <code>supabase/schema.sql</code> in SQL Editor.</li><li>In project root, create <code>.env.local</code> with the Project URL and publishable key.</li><li>Stop and restart <code>npm run dev</code> after editing the env file.</li><li>Use <b>Connect Account</b> to create an account or sign in.</li></ol></div>
-                <div className="env-example"><span>YOUR .env.local FORMAT</span><code>NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co<br />NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_YOUR_KEY</code></div>
-                {!supabase && <button className="text-link refresh-config" onClick={refreshSupabaseClient}>I ADDED MY KEYS · RECHECK CONFIG <ArrowRight size={14} /></button>}
-                <button className="button-primary" onClick={openAuth}><LogIn size={16} /> {user ? 'ACCOUNT CONNECTED' : 'CONNECT / SIGN IN'}</button>
-              </section>
+
             </div>
           </div>
         )}
@@ -805,7 +770,50 @@ export default function QuestApp() {
         <footer className="app-footer"><span>DSA QUEST <b>·</b> BUILT FOR CONSISTENCY, NOT SPEED</span><span>LOCAL TIME · {new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span></footer>
       </section>
 
-      {showAuth && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowAuth(false); }}><section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button className="modal-close" onClick={() => setShowAuth(false)} aria-label="Close"><X size={18} /></button><div className="auth-illustration"><div className="auth-badge"><ShieldCheck size={27} /></div><span>PLAYER DATA<br />PROTECTED</span><div className="auth-spark">✦</div></div><p className="eyebrow">CLOUD SAVE · SUPABASE AUTH</p>{!supabase ? <><h2 id="auth-title">CONNECT YOUR PROJECT</h2><p className="auth-copy">The app is still in guest mode because it cannot read valid Supabase environment values.</p><div className="connection-result error">1. Create <code>.env.local</code> in the same folder as <code>package.json</code>.<br />2. Add the Project URL and publishable key shown in Settings.<br />3. Stop the server with Ctrl+C, then run <code>npm run dev</code> again.<br />4. Reopen this window and test the connection.</div><button className="button-secondary full-width" onClick={refreshSupabaseClient}><Cloud size={16} /> RECHECK PROJECT CONFIG</button><button className="button-primary full-width modal-settings-link" onClick={() => { setShowAuth(false); setView('settings'); }}>OPEN CONNECTION SETTINGS <ArrowRight size={15} /></button></> : <><h2 id="auth-title">{authMode === 'signup' ? 'CREATE YOUR PLAYER ID' : 'WELCOME BACK, PLAYER'}</h2><p className="auth-copy">Sign in to keep your roadmap, calendar and settings synced across devices.</p><form className="auth-form" onSubmit={handleAuth}><label>EMAIL ADDRESS<input type="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} placeholder="you@example.com" required autoComplete="email" /></label><label>PASSWORD<input type="password" value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} placeholder="At least 8 characters" required minLength={8} autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} /></label><button type="submit" className="button-primary full-width" disabled={authBusy}>{authBusy ? 'CONNECTING…' : authMode === 'signup' ? 'CREATE ACCOUNT' : 'SIGN IN'} <ArrowRight size={16} /></button></form>{authMessage && <p className="auth-message" role="status">{authMessage}</p>}<div className="auth-switch">{authMode === 'signup' ? 'ALREADY HAVE A PLAYER ID?' : 'NEW TO THE QUEST?'} <button onClick={() => { setAuthMode(authMode === 'signup' ? 'signin' : 'signup'); setAuthMessage(''); }}>{authMode === 'signup' ? 'SIGN IN' : 'CREATE ACCOUNT'}</button></div><p className="auth-footnote">Your progress also saves in this browser while you use guest mode. Cloud sync requires the SQL schema and valid environment keys.</p></>}</section></div>}
+      {showAuth && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowAuth(false); }}>
+        <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+          <button className="modal-close" onClick={() => setShowAuth(false)} aria-label="Close"><X size={18} /></button>
+          <div className="auth-illustration">
+            <div className="auth-badge"><ShieldCheck size={27} /></div>
+            <span>YOUR QUEST.<br />YOUR PROGRESS.</span>
+            <div className="auth-spark">✦</div>
+          </div>
+          {authScreen === 'choices' ? <>
+            <p className="eyebrow">PLAYER ACCESS</p>
+            <h2 id="auth-title">CHOOSE YOUR WAY IN.</h2>
+            <p className="auth-copy">Sign in to carry your progress between devices, or jump straight in as a guest.</p>
+            <div className="auth-provider-list">
+              <button className="auth-provider auth-google" disabled={!supabase || authBusy} onClick={() => void signInWithProvider('google')}>
+                <span className="provider-mark google-mark">G</span><b>Continue with Google</b><ArrowRight size={16} />
+              </button>
+              <button className="auth-provider auth-x" disabled={!supabase || authBusy} onClick={() => void signInWithProvider('x')}>
+                <span className="provider-mark x-mark">𝕏</span><b>Continue with X</b><ArrowRight size={16} />
+              </button>
+              <button className="auth-provider auth-phone" disabled={!supabase || authBusy} onClick={() => { setAuthScreen('phone'); setPhoneStep('number'); setAuthMessage(''); }}>
+                <span className="provider-mark"><Smartphone size={17} /></span><b>Continue with phone</b><ArrowRight size={16} />
+              </button>
+            </div>
+            {authMessage && <p className="auth-message" role="status">{authMessage}</p>}
+            {!supabase && <p className="auth-footnote">Online sign-in is temporarily unavailable. Guest mode is ready.</p>}
+            <div className="auth-divider"><span>OR</span></div>
+            <button className="guest-button" onClick={continueAsGuest}>CONTINUE AS GUEST <ArrowRight size={15} /></button>
+            <p className="auth-footnote">Guest progress stays in this browser. Sign in to use the same player profile on your other devices.</p>
+          </> : <>
+            <p className="eyebrow">PHONE VERIFICATION</p>
+            <h2 id="auth-title">{phoneStep === 'number' ? 'YOUR NUMBER, PLEASE.' : 'ENTER THE CODE.'}</h2>
+            <p className="auth-copy">{phoneStep === 'number' ? 'We’ll text you a one-time sign-in code.' : `Enter the code sent to ${phoneNumber}.`}</p>
+            {phoneStep === 'number' ? <form className="auth-form" onSubmit={sendPhoneCode}>
+              <label>PHONE NUMBER<input type="tel" inputMode="tel" autoComplete="tel" value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} placeholder="+91 98765 43210" required /></label>
+              <button type="submit" className="button-primary full-width" disabled={authBusy}>{authBusy ? 'SENDING CODE…' : 'SEND SIGN-IN CODE'} <ArrowRight size={16} /></button>
+            </form> : <form className="auth-form" onSubmit={verifyPhoneCode}>
+              <label>ONE-TIME CODE<input type="text" inputMode="numeric" autoComplete="one-time-code" value={phoneCode} onChange={(event) => setPhoneCode(event.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="Enter verification code" minLength={4} required /></label>
+              <button type="submit" className="button-primary full-width" disabled={authBusy || phoneCode.trim().length < 4}>{authBusy ? 'VERIFYING…' : 'VERIFY AND CONTINUE'} <ArrowRight size={16} /></button>
+            </form>}
+            {authMessage && <p className="auth-message" role="status">{authMessage}</p>}
+            <button className="auth-back" onClick={() => { setAuthScreen('choices'); setPhoneStep('number'); setAuthMessage(''); }}>← BACK TO SIGN-IN OPTIONS</button>
+          </>}
+        </section>
+      </div>}
     </main>
   );
 }

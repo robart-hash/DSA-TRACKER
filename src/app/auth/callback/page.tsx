@@ -8,7 +8,7 @@ import { LoaderCircle, ShieldCheck } from 'lucide-react';
 
 export default function AuthCallbackPage() {
   const router = useRouter();
-  const [message, setMessage] = useState('VERIFYING YOUR PLAYER PROFILE…');
+  const [message, setMessage] = useState('VERIFYING YOUR SIGN-IN…');
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
@@ -36,7 +36,7 @@ export default function AuthCallbackPage() {
         setMessage(error.message.toUpperCase());
         return;
       }
-      setMessage('PLAYER VERIFIED. LOADING YOUR QUEST…');
+      setMessage('PLAYER VERIFIED. OPENING YOUR QUEST…');
       router.replace('/');
     };
 
@@ -48,7 +48,7 @@ export default function AuthCallbackPage() {
       <div className="callback-card">
         <div className="callback-icon"><ShieldCheck size={34} /></div>
         <p className="eyebrow">DSA QUEST · PLAYER AUTH</p>
-        <h1>SYNCING PROFILE</h1>
+        <h1>SIGNING YOU IN</h1>
         <p>{message}</p>
         <LoaderCircle className="spin" size={22} />
       </div>
