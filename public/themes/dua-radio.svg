@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1100" viewBox="0 0 1800 1100" fill="none">
+  <defs>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="matrix(800 500 -500 800 1350 360)" gradientUnits="userSpaceOnUse"><stop stop-color="#ff4dc8" stop-opacity=".8"/><stop offset=".55" stop-color="#7823a6" stop-opacity=".36"/><stop offset="1" stop-color="#16071e" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ball" x1="1120" y1="170" x2="1630" y2="710" gradientUnits="userSpaceOnUse"><stop stop-color="#ffe6fa"/><stop offset=".35" stop-color="#ff58ce"/><stop offset="1" stop-color="#44105e"/></linearGradient>
+    <pattern id="tiles" width="42" height="42" patternUnits="userSpaceOnUse" patternTransform="rotate(18)"><path d="M0 0H42V42H0Z" stroke="#ff9be9" stroke-opacity=".13"/><path d="M21 0V42M0 21H42" stroke="#fff" stroke-opacity=".08"/></pattern>
+    <clipPath id="sphere"><circle cx="1420" cy="350" r="245"/></clipPath>
+  </defs>
+  <path fill="#08040e" d="M0 0h1800v1100H0z"/><path fill="url(#glow)" d="M0 0h1800v1100H0z"/>
+  <circle cx="1420" cy="350" r="252" fill="#270d37" stroke="#ff8ce1" stroke-opacity=".55" stroke-width="5"/>
+  <g clip-path="url(#sphere)" opacity=".92"><path fill="url(#ball)" d="M1150 90h540v540h-540z"/><path fill="url(#tiles)" d="M1150 90h540v540h-540z"/><path d="M1150 175h540M1150 260h540M1150 345h540M1150 430h540M1150 515h540M1220 90v540M1305 90v540M1390 90v540M1475 90v540M1560 90v540M1645 90v540" stroke="#fff" stroke-opacity=".47" stroke-width="3"/></g>
+  <circle cx="1420" cy="350" r="288" stroke="#ff77db" stroke-opacity=".54" stroke-width="2"/><circle cx="1420" cy="350" r="352" stroke="#b95de4" stroke-opacity=".34" stroke-width="2"/>
+  <path d="M730 930c210-335 500-425 870-290 60 22 116 53 170 91" stroke="#ff73d8" stroke-width="4" stroke-opacity=".5"/><path d="M860 1010c180-240 420-320 720-235 70 20 136 47 200 82" stroke="#a56cff" stroke-width="3" stroke-opacity=".5"/>
+  <path d="m250 230 12 27 29 12-29 12-12 29-12-29-29-12 29-12 12-27ZM700 405l9 19 21 9-21 9-9 21-9-21-21-9 21-9 9-19ZM980 170l8 18 18 8-18 8-8 18-8-18-18-8 18-8 8-18Z" fill="#ffd4f4" fill-opacity=".72"/>
+  <text x="116" y="770" fill="#ffb0e9" fill-opacity=".58" font-family="Georgia,serif" font-size="94" letter-spacing="12">AFTER HOURS</text><text x="124" y="850" fill="#fff" fill-opacity=".4" font-family="Arial,sans-serif" font-size="25" letter-spacing="10">SOUNDTRACK YOUR NEXT LEVEL</text>
+  <path d="M0 1040h1800" stroke="#ff69d4" stroke-opacity=".24" stroke-width="2"/>
+</svg>

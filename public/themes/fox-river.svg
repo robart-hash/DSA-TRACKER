@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1100" viewBox="0 0 1800 1100" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1800" y2="1100" gradientUnits="userSpaceOnUse"><stop stop-color="#07131b"/><stop offset=".55" stop-color="#102a35"/><stop offset="1" stop-color="#05090f"/></linearGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" stroke="#79c6cb" stroke-opacity=".15" stroke-width="1"/></pattern>
+    <radialGradient id="spot" cx="0" cy="0" r="1" gradientTransform="matrix(620 320 -320 620 1330 390)" gradientUnits="userSpaceOnUse"><stop stop-color="#d34b48" stop-opacity=".23"/><stop offset="1" stop-color="#d34b48" stop-opacity="0"/></radialGradient>
+  </defs>
+  <path fill="url(#bg)" d="M0 0h1800v1100H0z"/><path fill="url(#grid)" d="M0 0h1800v1100H0z"/><path fill="url(#spot)" d="M0 0h1800v1100H0z"/>
+  <g opacity=".24" stroke="#94d0d2" stroke-width="5"><path d="M1020 130h600v760h-600z"/><path d="M1020 260h600M1020 390h600M1020 520h600M1020 650h600M1020 780h600"/><path d="M1140 130v760M1260 130v760M1380 130v760M1500 130v760"/></g>
+  <g opacity=".4" stroke="#d8eeee" stroke-width="3"><path d="M1040 170h560M1040 210h560M1040 250h560M1040 290h560"/><path d="M1075 145v720M1115 145v720"/></g>
+  <g transform="translate(1350 510)" opacity=".36" stroke="#e8f1ea"><circle r="185" stroke-width="5"/><circle r="160" stroke-width="2"/><circle r="132" stroke-width="4"/><circle r="105" stroke-width="2"/><path d="M0-185V185M-185 0H185M-130-130 130 130M130-130-130 130" stroke-width="2"/><path d="M-70-130c50 18 85 40 90 85 5 38-34 43-28 84 4 28 37 40 59 22 26-20 13-57-8-73-25-19-49-23-53-56-4-30 26-49 49-48" stroke="#d34b48" stroke-width="11" stroke-linecap="round"/></g>
+  <path d="M120 950H920" stroke="#d34b48" stroke-width="4" opacity=".45"/><path d="M120 980H690" stroke="#a2c6c7" stroke-width="2" opacity=".35"/>
+  <text x="120" y="260" fill="#d2e7e4" fill-opacity=".5" font-family="Arial,sans-serif" font-size="38" letter-spacing="14">FOX RIVER PENITENTIARY</text><text x="112" y="775" fill="#d34b48" fill-opacity=".48" font-family="Georgia,serif" font-size="146" letter-spacing="4">NO EXIT</text><text x="122" y="840" fill="#d2e7e4" fill-opacity=".43" font-family="Arial,sans-serif" font-size="27" letter-spacing="11">ONLY A PLAN</text>
+  <path d="M0 80H1800M0 1020H1800" stroke="#a8d5d3" stroke-opacity=".24" stroke-width="2"/>
+</svg>
